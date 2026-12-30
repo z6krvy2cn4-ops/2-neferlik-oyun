@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="az"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Üz-üzə: 20 oyun</title>
+<meta name="claude:search" content="Bir telefonda iki nəfərin oynadığı 21 mini oyun: ping pong, sürət duelləri və növbəli stolüstü oyunlar. İki rəngli sadə dizayn, Azərbaycan dilində.">
+<style>
+:root{--bg:#eef0fb;--card:#fff;--ink:#1c1d3a;--a:#e0366f;--b:#0d8f8a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15162b;--card:#24264a;--ink:#f0f1ff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#15162b;--card:#24264a;--ink:#f0f1ff;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:17px system-ui,sans-serif;text-align:center}
+button{font:inherit;border:0;border-radius:12px;background:var(--card);color:var(--ink);cursor:pointer;touch-action:manipulation;user-select:none;padding:10px}
+#app{height:100%;max-width:480px;margin:auto;padding:10px;display:flex;flex-direction:column;gap:8px;overflow:auto}
+h1{font-size:2.2rem;margin:10px 0 0}
+h2{font-size:1rem;margin:6px 0 0;text-align:left}
+.menu{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.menu button{min-height:62px;font-weight:600;border-bottom:4px solid var(--a)}
+.menu.t button{border-color:var(--b)}
+.half{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;min-height:0}
+.half.top{transform:rotate(180deg)}
+.stim{font-size:2.3rem;font-weight:800;min-height:56px}
+.tap{width:100%;flex:1;max-height:150px;color:#fff;font-size:1.4rem;font-weight:700;background:var(--a)}
+.p2{background:var(--b)}
+.grid{display:grid;gap:5px;width:100%;margin:auto 0}
+.grid button{aspect-ratio:1;padding:0;font-size:clamp(16px,7vw,34px);font-weight:800;min-width:0}
+.c1{color:var(--a)}.c2{color:var(--b)}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.row button{min-width:70px;font-size:1.3rem}
+.msg{font-weight:700;min-height:26px}
+</style></head><body><div id="app"></div>
+<script>
+const app=document.getElementById('app');
+let timers=[],cur,net=null,tries=0;
+const later=(f,t)=>timers.push(setTimeout(f,t));
+const stop=()=>{timers.forEach(clearTimeout);timers=[];tries++;if(net){net.leave();net=null}};
+const R=n=>Math.random()*n|0, pick=a=>a[R(a.length)];
+const el=(tag,cls,txt,par)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;(par||app).appendChild(e);return e};
+const name=p=>p?'Yaşıl':'Çəhrayı';
+
+/* Sürət duelləri: f() => [mətn, düzdür?, rəng] */
+const yes=()=>Math.random()<.4;
+const duel=[
+['Sürətli toxunma','Kim əvvəl 30 dəfə toxunar?',null],
+['Reaksiya','Yaşıl dairə çıxanda toxun',()=>{const y=yes();return[y?'🟢':pick(['🔴','🟡','🔵']),y]}],
+['Riyaziyyat','Bərabərlik düzdürsə toxun',()=>{const a=R(9)+1,b=R(9)+1,y=yes();return[`${a} + ${b} = ${a+b+(y?0:pick([-2,-1,1,2]))}`,y]}],
+['Vurma cədvəli','Hasil düzdürsə toxun',()=>{const a=R(8)+2,b=R(8)+2,y=yes();return[`${a} × ${b} = ${a*b+(y?0:pick([-a,a,1,-1]))}`,y]}],
+['Rəng tələsi','Söz öz rəngində yazılıbsa toxun',()=>{const n=['Qırmızı','Göy','Yaşıl','Narıncı'],c=['#e53935','#2979ff','#2e9d47','#f57c00'],i=R(4),j=yes()?i:(i+1+R(3))%4;return[n[i],i==j,c[j]]}],
+['Cüt ədəd','Ədəd cütdürsə toxun',()=>{const n=R(99)+1;return[n,n%2==0]}],
+['Böyükdür?','Sol ədəd böyükdürsə toxun',()=>{const a=R(90)+10,b=R(90)+10;return[a+'  |  '+b,a>b]}],
+['Eyni cütlük','İki şəkil eynidirsə toxun',()=>{const s=['🍎','🍋','🍇','🍒'],a=pick(s),b=yes()?a:pick(s);return[a+' '+b,a==b]}],
+['3-ə bölünən','Ədəd 3-ə bölünürsə toxun',()=>{const n=R(60)+1;return[n,n%3==0]}],
+['Paytaxtlar','Paytaxt düzdürsə toxun',()=>{const d=[['Azərbaycan','Bakı'],['Türkiyə','Ankara'],['Fransa','Paris'],['İtaliya','Roma'],['Yaponiya','Tokio'],['Misir','Qahirə'],['İspaniya','Madrid']],i=R(d.length),j=yes()?i:(i+1+R(d.length-1))%d.length;return[d[i][0]+': '+d[j][1],i==j]}]
+];
+
+function playDuel(g){
+  const [title,rule,f]=g,score=[0,0],ui=[];let now,done=false,over=false;
+  [1,0].forEach(p=>{
+    const h=el('div','half'+(p?' top':''));
+    const s=el('div','stim','',h),m=el('div','msg',rule,h),b=el('button','tap'+(p?' p2':''),name(p)+': 0',h);
+    ui[p]={s,m,b};
+    b.onpointerdown=()=>{
+      if(over||(f&&(!now||done)))return;
+      const ok=!f||now[1];
+      score[p]=Math.max(0,score[p]+(ok?1:-1));
+      if(f){done=ok;m.textContent=name(p)+(ok?' +1':' səhv, −1')}
+      b.textContent=name(p)+': '+score[p];
+      if(score[p]>=(f?5:30)){over=true;stop();ui.forEach(u=>u.m.textContent=name(p)+' qalib gəldi! 🏆')}
+    };
+    if(p)bar(title);
+  });
+  if(f){const next=()=>{now=f();done=false;ui.forEach(u=>{u.s.textContent=now[0];u.s.style.color=now[2]||''});later(next,1700)};later(next,1500)}
+}
+function bar(title){
+  const r=el('div','row');
+  el('button','','Menyu',r).onclick=menu;
+  el('b','',title,r).style.alignSelf='center';
+  el('button','','Yenidən',r).onclick=()=>start(cur);
+}
+
+/* Növbəli oyunlar */
+function base(t){bar(t);const m=el('div','msg'),box=el('div','half');return{m,box}}
+const turn=(m,p,x='')=>{m.textContent='Növbə: '+name(p)+x;m.className='msg c'+(p+1)};
+const win=(m,p)=>{m.textContent=p<0?'Heç-heçə!':name(p)+' qalib gəldi! 🏆';m.className='msg'+(p<0?'':' c'+(p+1))};
+function grid(box,w,h,click){const g=el('div','grid',null,box);g.style.gridTemplateColumns=`repeat(${w},1fr)`;return[...Array(w*h)].map((_,i)=>{const b=el('button','','',g);b.onclick=()=>click(i);return b})}
+function line(a,w,i,n){const x=i%w,y=i/w|0;return[[1,0],[0,1],[1,1],[1,-1]].some(([dx,dy])=>{let c=1;for(const s of[1,-1])for(let k=1;;k++){const X=x+dx*k*s,Y=y+dy*k*s;if(X<0||X>=w||Y<0||Y*w+X>=a.length||a[Y*w+X]!==a[i])break;c++}return c>=n})}
+function rows(t,w,h,n,drop){return()=>{
+  const{m,box}=base(t),a=Array(w*h).fill(null);let p=0,over=false;
+  const c=grid(box,w,h,i=>{
+    if(drop){const x=i%w;i=-1;for(let y=h-1;y>=0;y--)if(a[y*w+x]===null){i=y*w+x;break}}
+    if(over||i<0||a[i]!==null)return;
+    a[i]=p;c[i].textContent=drop?'●':p?'O':'X';c[i].className='c'+(p+1);
+    if(line(a,w,i,n)){over=true;win(m,p)}else if(!a.includes(null)){over=true;win(m,-1)}else turn(m,p^=1)
+  });turn(m,p)}}
+
+function reversi(){
+  const{m,box}=base('Reversi'),a=Array(36).fill(null);let p=0;a[14]=a[21]=1;a[15]=a[20]=0;
+  const flips=(i,q)=>{if(a[i]!==null)return[];const out=[];for(let dy=-1;dy<2;dy++)for(let dx=-1;dx<2;dx++){if(!dx&&!dy)continue;let x=i%6+dx,y=(i/6|0)+dy,t=[];while(x>=0&&x<6&&y>=0&&y<6&&a[y*6+x]===1-q){t.push(y*6+x);x+=dx;y+=dy}if(t.length&&x>=0&&x<6&&y>=0&&y<6&&a[y*6+x]===q)out.push(...t)}return out};
+  const can=q=>a.some((_,i)=>flips(i,q).length);
+  const c=grid(box,6,6,i=>{const f=flips(i,p);if(!f.length)return;[i,...f].forEach(k=>a[k]=p);if(can(1-p))p^=1;draw()});
+  function draw(){c.forEach((b,i)=>{b.textContent=a[i]!==null?'●':flips(i,p).length?'·':'';b.className=a[i]!==null?'c'+(a[i]+1):''});const n=[0,1].map(q=>a.filter(v=>v===q).length);if(!can(0)&&!can(1))win(m,n[0]==n[1]?-1:+(n[1]>n[0]));else turn(m,p,` (${n[0]} : ${n[1]})`)}
+  draw()
+}
+function memory(){
+  const{m,box}=base('Yaddaş kartları'),s=['🐶','🐱','🦊','🐼','🐸','🦁','🐵','🐙'],d=[...s,...s].map(v=>[Math.random(),v]).sort((a,b)=>a[0]-b[0]).map(v=>v[1]),sc=[0,0];let p=0,o=[],lock=false;
+  const show=()=>turn(m,p,` (${sc[0]} : ${sc[1]})`);
+  const c=grid(box,4,4,i=>{if(lock||c[i].textContent)return;c[i].textContent=d[i];o.push(i);if(o.length<2)return;const[x,y]=o;o=[];if(d[x]==d[y]){sc[p]++;if(sc[0]+sc[1]==8)win(m,sc[0]==sc[1]?-1:+(sc[1]>sc[0]));else show()}else{lock=true;later(()=>{c[x].textContent=c[y].textContent='';lock=false;p^=1;show()},900)}});
+  show()
+}
+function takeaway(t,total,max,icon){return()=>{
+  const{m,box}=base(t);let n=total,p=0;
+  el('div','',`1–${max} ədəd götür. Sonuncunu götürən uduzur.`,box);
+  const s=el('div','stim','',box),r=el('div','row','',box);
+  const draw=()=>{s.textContent=icon?icon.repeat(n):n;s.style.wordBreak='break-all'};
+  for(let k=1;k<=max;k++)el('button','',k,r).onclick=()=>{if(n<1||k>n)return;n-=k;draw();if(!n)win(m,1-p);else turn(m,p^=1)};
+  draw();turn(m,p)}}
+function pig(){
+  const{m,box}=base('Zər: 50 xal'),sc=[0,0];let p=0,sum=0,over=false;
+  el('div','','1 düşsə, yığdığın xal yanır. 50-yə ilk çatan qalibdir.',box);
+  const d=el('div','stim','🎲',box),i=el('div','','',box),r=el('div','row','',box);
+  const show=()=>{i.textContent=`Hesab ${sc[0]} : ${sc[1]}, bu gediş: ${sum}`;turn(m,p)};
+  el('button','','Zər at',r).onclick=()=>{if(over)return;const v=R(6)+1;d.textContent='🎲 '+v;if(v==1){sum=0;p^=1}else sum+=v;show()};
+  el('button','','Saxla',r).onclick=()=>{if(over)return;sc[p]+=sum;sum=0;if(sc[p]>=50){over=true;i.textContent=`Hesab ${sc[0]} : ${sc[1]}`;win(m,p)}else{p^=1;show()}};
+  show()
+}
+function guess(){
+  const{m,box}=base('Ədədi tap'),x=R(100)+1;let p=0,lo=1,hi=100,v='',over=false;
+  const info=el('div','','1 ilə 100 arasında gizli ədəd var.',box),s=el('div','stim','?',box),g=el('div','grid','',box);
+  g.style.gridTemplateColumns='repeat(6,1fr)';
+  ['1','2','3','4','5','6','7','8','9','0','⌫','✓'].forEach(k=>el('button','',k,g).onclick=()=>{
+    if(over)return;
+    if(k=='⌫')v=v.slice(0,-1);else if(k!='✓')v=(v+k).slice(0,3);else if(v){const n=+v;v='';if(n==x){over=true;win(m,p);s.textContent=x;return}if(n<x)lo=Math.max(lo,n+1);else hi=Math.min(hi,n-1);info.textContent=`${n} ${n<x?'azdır':'çoxdur'}. Aralıq: ${lo}–${hi}`;turn(m,p^=1)}
+    s.textContent=v||'?'});
+  turn(m,p)
+}
+function choco(){
+  const{m,box}=base('Zəhərli şokolad'),a=Array(30).fill(1);let p=0,over=false;
+  el('div','','Parça seç: o, sağındakı və aşağısındakılar yeyilir. ☠️ yeyən uduzur.',box);
+  const c=grid(box,6,5,i=>{if(over||!a[i])return;c.forEach((b,k)=>{if(k%6>=i%6&&(k/6|0)>=(i/6|0)){a[k]=0;b.style.visibility='hidden'}});if(i==0){over=true;win(m,1-p)}else turn(m,p^=1)});
+  c.forEach((b,k)=>b.textContent=k?'🍫':'☠️');turn(m,p)
+}
+function tennis(){
+  bar('Ping pong');
+  const c=el('canvas');c.width=300;c.height=500;c.style.cssText='width:min(100%,calc((100dvh - 90px)*.6));margin:auto;touch-action:none;border-radius:18px';
+  const g=c.getContext('2d'),P=[{x:150,y:440},{x:150,y:60}],sc=[0,0],col=['#e0366f','#2bb8e6'],ink='#14152b';let x,y,dx,dy,wait,last=0,over=-1,trail=[];
+  const serve=d=>{x=150;y=250;dx=(Math.random()-.5)*3;dy=4*d;wait=60;trail=[]};
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  c.onpointerdown=c.onpointermove=e=>{e.preventDefault();const r=c.getBoundingClientRect(),X=(e.clientX-r.left)/r.width*300,Y=(e.clientY-r.top)/r.height*500,p=Y>250?0:1;P[p].x=clamp(X,34,266);P[p].y=p?clamp(Y,34,210):clamp(Y,290,466)};
+  const circle=(X,Y,r,f,w)=>{g.beginPath();g.arc(X,Y,r,0,7);g.fillStyle=f;g.fill();if(w){g.lineWidth=w;g.strokeStyle=ink;g.stroke()}};
+  const box=(X,Y,w,h,f)=>{g.fillStyle=f;g.fillRect(X,Y,w,h)};
+  function step(){
+    if(over>=0)return;if(wait>0){wait--;return}
+    x+=dx;y+=dy;trail.push([x,y]);if(trail.length>10)trail.shift();
+    if(x<23||x>277){dx=-dx;x=clamp(x,23,277)}
+    const p=dy>0?0:1,q=P[p];
+    if(Math.hypot(x-q.x,y-q.y)<39){dy=(p?1:-1)*Math.min(9,Math.abs(dy)+.3);dx=clamp((x-q.x)/6,-5,5);y=q.y+(p?40:-40)}
+    if(y<-10||y>510){const w=y<0?0:1;if(++sc[w]>=7)over=w;else serve(w?1:-1)}
+  }
+  function draw(t){
+    if(!c.isConnected)return;
+    for(let n=Math.min(4,Math.round((t-(last||t))/16.7));n>0;n--)step();last=t;
+    box(0,0,300,500,ink);box(12,12,276,476,'#3f7fd1');box(147,12,6,476,'#fff');
+    box(12,240,276,20,ink);box(12,247,276,6,'#fff');
+    g.textAlign='center';
+    [0,1].forEach(p=>{g.save();if(p){g.translate(300,500);g.rotate(Math.PI)}g.fillStyle='#fff';g.font='bold 46px system-ui';g.fillText(sc[p],50,305);if(over>=0){box(30,340,240,56,ink);g.fillStyle='#fff';g.font='bold 24px system-ui';g.fillText(over==p?'Qalib gəldin! 🏆':'Uduzdun',150,376)}g.restore()});
+    trail.forEach(([a,b],i)=>circle(a,b,i*.8,'rgba(255,255,255,'+i/30+')'));
+    P.forEach((q,p)=>{const s=p?-1:1;circle(q.x+7,q.y+7,30,'#0003');
+      g.lineCap='round';[[20,ink],[10,'#d9a066']].forEach(([w,f])=>{g.lineWidth=w;g.strokeStyle=f;g.beginPath();g.moveTo(q.x,q.y+s*26);g.lineTo(q.x,q.y+s*48);g.stroke()});
+      circle(q.x,q.y,29,col[p],6)});
+    circle(x+9,y+9,8,'#0003');circle(x,y,9,'#fff',4);
+    requestAnimationFrame(draw)
+  }
+  serve(1);requestAnimationFrame(draw)
+}
+const turns=[
+['X və O',rows('X və O',3,3,3)],['4-ü bir sırada',rows('4-ü bir sırada',7,6,4,true)],['Beşlik',rows('Beşlik',9,9,5)],['Reversi',reversi],['Yaddaş kartları',memory],
+['Çöplər',takeaway('Çöplər',15,3,'🥢')],['21 oyunu',takeaway('21 oyunu',21,3)],['Zər: 50 xal',pig],['Ədədi tap',guess],['Zəhərli şokolad',choco]
+];
+/* Onlayn otaq: hər oyunçu yalnız öz gedişlərini göndərir */
+const lib=window.claude?claude.use('room'):Promise.resolve(null);
+const games={xo:['X və O',3,3,3],c4:['4-ü bir sırada',7,6,4,true],g5:['Beşlik',9,9,5]};
+function online(){
+  bar('Onlayn otaq');
+  el('div','','Biri otaq yaradır, o biri həmin kodu yazır.');
+  const info=el('div','msg','');
+  for(const k in games)el('button','','Otaq yarat: '+games[k][0]).onclick=()=>enter(String(1000+R(9000)),k,info);
+  const inp=el('input');inp.placeholder='Otaq kodu';inp.inputMode='numeric';inp.maxLength=4;inp.style.cssText='font:inherit;padding:12px;border-radius:12px;text-align:center';
+  el('button','','Otağa qoşul').onclick=()=>{const c=inp.value.trim();/^\d{4}$/.test(c)?enter(c,null,info):info.textContent='4 rəqəmli kodu yazın'};
+}
+async function enter(code,game,info){
+  const me=cur,token=++tries;info.textContent='Qoşulur…';let room;
+  try{const l=await lib;room=l&&await l.join('r'+code)}catch(e){}
+  if(token!==tries||me!==cur||!info.isConnected){if(room)room.leave();return}
+  if(!room){info.textContent='Onlayn rejim burada əlçatan deyil. Səhifəyə daxil olmuş hesabla baxın.';return}
+  net=room;app.textContent='';bar('Otaq '+code);
+  const host=!!game;let mine=[],round=0,shown='';
+  const m=el('div','msg','Gözlənilir…'),box=el('div','half');
+  const again=host?el('button','','Yeni oyun'):null;
+  const send=()=>room.presence({h:host,g:game,r:round,m:mine}).catch(()=>{m.textContent='Göndərilmədi, yenidən yoxlayın'});
+  if(again)again.onclick=()=>{round++;mine=[];send()};
+  room.onPeers(({peers})=>{
+    const H=peers.find(p=>p.presence.h===true),G=peers.filter(p=>p.presence.h===false).sort((a,b)=>a.peer<b.peer?-1:1)[0];
+    box.textContent='';
+    if(!H){m.textContent='Otaq sahibi gözlənilir. Kodu yoxlayın.';return}
+    const k=H.presence.g;if(!games[k])return;
+    if(!host&&round!==H.presence.r){round=H.presence.r;mine=[];send();return}
+    if(!G){m.textContent='Kod: '+code+'. Dostunuz gözlənilir…';return}
+    if(!host&&!G.sameTab){m.textContent='Otaq doludur';return}
+    const[,w,h,n,drop]=games[k],a=Array(w*h).fill(null),lists=[H,G].map(p=>p.presence.r===H.presence.r&&Array.isArray(p.presence.m)?p.presence.m:[]);
+    let turnP=0,end=null,count=[0,0];
+    while(end===null){const i=lists[turnP][count[turnP]++];if(!(i>=0&&i<a.length&&a[i]===null))break;a[i]=turnP;if(line(a,w,i,n))end=turnP;else if(!a.includes(null))end=-1;else turnP^=1}
+    const my=host?0:1;
+    const c=grid(box,w,h,i=>{
+      if(drop){const x=i%w;i=-1;for(let y=h-1;y>=0;y--)if(a[y*w+x]===null){i=y*w+x;break}}
+      if(end!==null||turnP!==my||i<0||a[i]!==null||mine.length!==count[my]-1)return;
+      mine=[...mine,i];send()});
+    a.forEach((v,i)=>{if(v!==null){c[i].textContent=drop?'●':v?'O':'X';c[i].className='c'+(v+1)}});
+    if(end!==null)win(m,end);else{turn(m,turnP,turnP===my?' (siz)':' (rəqib)')}
+  },()=>{m.textContent='Bağlantı kəsildi'});
+  send();
+}
+function start(f){stop();cur=f;app.textContent='';f()}
+function menu(){
+  stop();app.textContent='';
+  el('h1','','Üz-üzə');el('div','','Bir telefon, iki oyunçu, 21 oyun');
+  el('button','','🌐 Onlayn otaq (iki telefon)').onclick=()=>start(online);
+  el('h2','','Sürət duelləri (telefonu aranıza qoyun)');
+  let g=el('div','menu');duel.forEach(d=>el('button','',d[0],g).onclick=()=>start(()=>playDuel(d)));
+  el('button','','🏓 Ping pong',g).onclick=()=>start(tennis);
+  el('h2','','Növbəli oyunlar');
+  g=el('div','menu t');turns.forEach(([n,f])=>el('button','',n,g).onclick=()=>start(f));
+}
+menu();
+</script></body></html>
